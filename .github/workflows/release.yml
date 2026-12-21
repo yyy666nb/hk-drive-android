@@ -1,0 +1,40 @@
+name: Assemble verified Windows and Android downloads
+on:
+  push:
+    branches: [staging-10103]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.repository == 'yyy666nb/hk-drive-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: page
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: staged
+          persist-credentials: false
+      - name: Check both packages, signed feeds and HTML
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C page rev-parse HEAD)" = "c17a490e08cb17c7fd04b79ac84d2889ba693639"
+          cat staged/parts/hk-drive-10103.apk.part-{00..10} > page/hk-drive-10103.apk
+          echo 'fd08b142a0c4164c454a956352e499dd3fe86028688fce7428603fad023a3843  page/hk-drive-10103.apk' | sha256sum --check
+          cat staged/parts/hk-drive-windows-10103.exe.part-{00..10} > page/hk-drive-windows-10103.exe
+          echo 'd7b3235fbe013b41a89346ebc1a537e487a7099f885a7d5e570e06b9911f833c  page/hk-drive-windows-10103.exe' | sha256sum --check
+          cp staged/index.html page/
+          echo '94bb52db19649251a5f5994513df1caccb9539a97c00633d6cfc425d88bcee52  page/index.html' | sha256sum --check
+          cp staged/latest.json page/
+          echo 'b62c353312cc4ee7cff4c0c2d63a37564bddf1649117d3ff8e7f94243edf587e  page/latest.json' | sha256sum --check
+          cp staged/windows.json page/
+          echo '37027e814e3bc25ed30e13b8ea68db8e90db4ef2b4444f527af0a2703d4629ad  page/windows.json' | sha256sum --check
+          cd page
+          git add -- hk-drive-10103.apk hk-drive-windows-10103.exe index.html latest.json windows.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m '香港驾驶 1.1.3 · Windows EXE、安卓 APK 与签名版本清单'
+          git push origin HEAD:refs/heads/package-10103
