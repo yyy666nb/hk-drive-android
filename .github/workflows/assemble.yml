@@ -1,0 +1,35 @@
+name: Assemble verified Android download
+on:
+  push:
+    branches: [distribution-10102]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.repository == 'yyy666nb/hk-drive-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: page
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: staged
+          persist-credentials: false
+      - name: Check APK, metadata and create separate candidate branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C page rev-parse HEAD)" = "2c389f0ecb65609ada7a19e1678abdb374a6d702"
+          cat staged/parts/hk-drive-10102.apk.part-{00..10} > page/hk-drive-10102.apk
+          echo '959514d4282807319afc537655da0e7247f616100b91aa26a8a4d0c7f2218495  page/hk-drive-10102.apk' | sha256sum --check
+          cp staged/index.html staged/latest.json page/
+          cd page
+          test "$(git hash-object latest.json)" = '0655e5b70291caeb81afa3509f3d7ee0fe439486'
+          test "$(git hash-object index.html)" = '79cf64f665de695f7510fb081f325838c50dd7df'
+          git add -- hk-drive-10102.apk index.html latest.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m '香港驾驶 1.1.2 · 附签名的更新清单与安卓安装包'
+          git push origin HEAD:refs/heads/package-10102
