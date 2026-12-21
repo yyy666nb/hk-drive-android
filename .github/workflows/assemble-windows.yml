@@ -1,0 +1,36 @@
+name: Assemble verified Windows download
+on:
+  push:
+    branches: [windows-distribution-10102]
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.repository == 'yyy666nb/hk-drive-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: page
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: staged
+          persist-credentials: false
+      - name: Check Windows ZIP and preserve Android release
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C page rev-parse HEAD)" = "98f22991b805285e6e08ce85f4ec5cb3360edfb7"
+          cat staged/parts/hk-drive-windows-10102.zip.part-{00..10} > page/hk-drive-windows-10102.zip
+          echo '250d3488781fa1a34f4fbe58872dad5aa4759f9ec4e633000bd425855cd815a4  page/hk-drive-windows-10102.zip' | sha256sum --check
+          cp staged/index.html page/
+          cd page
+          test "$(git hash-object latest.json)" = '0655e5b70291caeb81afa3509f3d7ee0fe439486'
+          test "$(git hash-object index.html)" = '5c7b9b5150ff85ed32daee55e7a8c3005cc5e1eb'
+          test "$(git hash-object hk-drive-10102.apk)" = '8d581e263e007aaa86af998b3d6cb30c6e598eba'
+          git add -- hk-drive-windows-10102.zip index.html
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m '香港驾驶 1.1.2 · 加入 Windows 离线版与双平台下载页'
+          git push origin HEAD:refs/heads/windows-package-10102
