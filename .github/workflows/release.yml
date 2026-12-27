@@ -1,0 +1,51 @@
+name: Assemble verified Windows and Android downloads
+on:
+  push:
+    branches: ['codex/staging-10105']
+permissions:
+  contents: write
+jobs:
+  assemble:
+    if: github.repository == 'yyy666nb/hk-drive-android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: page
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          path: staged
+          persist-credentials: false
+      - name: Check both packages, signed feeds and HTML
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C page rev-parse HEAD)" = "d91d6b6392c4f85be12f9babbd62c0f955795b1d"
+          test ! -e 'page/hk-drive-10105.apk'
+          cat staged/parts/hk-drive-10105.apk.part-{00..05} > page/hk-drive-10105.apk
+          echo 'fdcb7c27ddb2eb66fc79bb1aecb1211d597697a54a65fd61dac7748a501dd3fb  page/hk-drive-10105.apk' | sha256sum --check
+          test ! -e 'page/hk-drive-windows-10105.exe'
+          cat staged/parts/hk-drive-windows-10105.exe.part-{00..05} > page/hk-drive-windows-10105.exe
+          echo '25c6e75b0a8c5763e9fbde9138a024fe15a15dbfb37eb4efadc66450dd8d9460  page/hk-drive-windows-10105.exe' | sha256sum --check
+          cp staged/index.html page/
+          echo 'a805cff4277f0b1b86306c1bb42ea25fcd3512a806620a42de665b9712cc7e2f  page/index.html' | sha256sum --check
+          cp staged/latest.json page/
+          echo 'cba26dcca826bfd3e10f15a0ec2cb80f89452097f088438e8ca2de9e12d6e5c3  page/latest.json' | sha256sum --check
+          cp staged/windows.json page/
+          echo '44f9306fbd37ecf4e4ae59e1b4e3efdd17dd0d356a1d90d75b3ef9c08e5333ab  page/windows.json' | sha256sum --check
+          cp staged/README.md page/
+          echo '832fcde88b12244eba90ca1c066977c020815b06dd1345771ed04e69cdd5208f  page/README.md' | sha256sum --check
+          cd page
+          git add -- hk-drive-10105.apk hk-drive-windows-10105.exe index.html latest.json windows.json README.md
+          test "$(git diff --cached --name-only | wc -l)" = "6"
+          test "$(git rev-parse ':hk-drive-10105.apk')" = "5bfcb629d5bdbb2de5775c927fffebe9062dca06"
+          test "$(git rev-parse ':hk-drive-windows-10105.exe')" = "c79b11bea1c2bd62d72f3c2004742165761afdbf"
+          test "$(git rev-parse ':index.html')" = "4b75d660e9bd4dece2ccaf4f21c1a2549b51b6f3"
+          test "$(git rev-parse ':latest.json')" = "4b34b7e4db8139b06c5aba650fc54f2bd84e2680"
+          test "$(git rev-parse ':windows.json')" = "e36346b0d5da1e3a2940f0763309192dee28a448"
+          test "$(git rev-parse ':README.md')" = "00ce10bb9a1f19acb54ffd158a08d95b45d2851e"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m '香港驾驶 1.1.5 · 旺角街景、碰撞与行驶流畅度优化，更新双端安装包及签名清单'
+          git push origin HEAD:refs/heads/codex/package-10105
