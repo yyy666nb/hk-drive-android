@@ -1,0 +1,134 @@
+name: Hong Kong Drive 1.2.1 Android · all a
+on:
+  push:
+    branches: ['main']
+    paths: ['.github/workflows/hk-10201-a.yml']
+permissions:
+  actions: read
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    if: github.repository == 'yyy666nb/hk-drive-android' && github.event.before == 'f67a7a142107458f0eceb9e932e6cd4b1e2c4c71'
+    runs-on: ubuntu-latest
+    timeout-minutes: 23
+    environment:
+      name: github-pages
+      url: https://yyy666nb.github.io/hk-drive-android/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 0b2c90fad3819aed0055aef63cc54b6537fc938b
+          path: previous
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 921d8584982244a9188bf7908b2dc6ee30c6b116
+          path: stable
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: 447a059a8f994406e49c518626c09fb10c492bb3
+          path: staged
+          persist-credentials: false
+      - name: Check release files and keep the previous downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C previous rev-parse HEAD)" = "0b2c90fad3819aed0055aef63cc54b6537fc938b"
+          test "$(git -C staged rev-parse HEAD)" = "447a059a8f994406e49c518626c09fb10c492bb3"
+          mkdir public
+          cp previous/{hk-drive-10102.apk,hk-drive-10103.apk,hk-drive-10105.apk,hk-drive-windows-10102.zip,hk-drive-windows-10103.exe,hk-drive-windows-10105.exe} public/
+          test "$(git -C stable rev-parse HEAD)" = "921d8584982244a9188bf7908b2dc6ee30c6b116"
+          cp stable/{index.html,latest.json,windows.json} public/
+          cat stable/parts/hk-drive-10200.apk.part-{000..031} > public/hk-drive-10200.apk
+          echo "0973fd179c0aa606f0eec3a760658adc84bb433796909355ac84fdf7a8fb7813  public/hk-drive-10200.apk" | sha256sum --check --strict
+          cat stable/parts/hk-drive-windows-10200.exe.part-{000..038} > public/hk-drive-windows-10200.exe
+          echo "5f98c1bb247fda23074783101cbfb7a21733952c4dcdce9fa798c5d5e2c1f41b  public/hk-drive-windows-10200.exe" | sha256sum --check --strict
+          echo "077b7977df2af6a605810eadd6c6b376781c8c998500c9c67e39564a2f43b3be  public/index.html" | sha256sum --check --strict
+          echo "707d48c0638b7bbd1b9e969d88fe3d0a6048c3c56c6a20a33a6d59743e71a055  public/latest.json" | sha256sum --check --strict
+          echo "10f6b2d6a242ac11a29ec644f1b9ea6304df3b43a9627ea359f3e0b89c8e9585  public/windows.json" | sha256sum --check --strict
+          cat staged/parts/hk-drive-10201.apk.part-{000..042} > public/hk-drive-10201.apk
+          echo "d21c0fa179aa9b3713570b06155ed525b3f2453d9e8a2eb685dd778b0432df4c  public/hk-drive-10201.apk" | sha256sum --check --strict
+          echo "0a7109f83e4f498a05d2b50b03a8401278b71f9babed5cc2b5dfddfe8ee4aed1  staged/index.html" | sha256sum --check --strict
+          echo "23fe8225ba1244b04bf197384d0792d6faa64874c1d86567043aec216852ebba  staged/latest.json" | sha256sum --check --strict
+          test "$(find public -type f | wc -l)" = 12
+          test "$(du -sb public | cut -f1)" -lt 1000000000
+      - name: Wait for any branch-based Pages build to finish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..32}; do
+            busy=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=dynamic" --jq '[.workflow_runs[] | select(.status != "completed")] | length')
+            if test "$busy" = 0 && test "$attempt" -ge 3; then break; fi
+            test "$attempt" != 32 || exit 1
+            sleep 5
+          done
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          name: installers-10201
+          path: public
+          retention-days: 1
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        id: installers
+        with:
+          artifact_name: installers-10201
+      - name: Verify complete public packages before changing the feeds
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p readback
+          for attempt in {1..35}; do
+            status=$(curl --proto "=https" --silent --show-error --connect-timeout 15 --max-time 240 -H "Accept-Encoding: identity" -H "Cache-Control: no-cache" -o readback/hk-drive-10201.apk -w "%{http_code}" "https://yyy666nb.github.io/hk-drive-android/hk-drive-10201.apk") || status=000
+            if test "$status" = 200 && echo "d21c0fa179aa9b3713570b06155ed525b3f2453d9e8a2eb685dd778b0432df4c  readback/hk-drive-10201.apk" | sha256sum --check --strict; then break; fi
+            echo "Waiting for hk-drive-10201.apk, HTTP $status"
+            test "$attempt" != 35 || exit 1
+            sleep 10
+          done
+      - name: Activate the verified signed manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp staged/{index.html,latest.json} public/
+          echo "0a7109f83e4f498a05d2b50b03a8401278b71f9babed5cc2b5dfddfe8ee4aed1  public/index.html" | sha256sum --check --strict
+          echo "23fe8225ba1244b04bf197384d0792d6faa64874c1d86567043aec216852ebba  public/latest.json" | sha256sum --check --strict
+          echo "10f6b2d6a242ac11a29ec644f1b9ea6304df3b43a9627ea359f3e0b89c8e9585  public/windows.json" | sha256sum --check --strict
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          name: release-10201
+          path: public
+          retention-days: 1
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+        id: release
+        with:
+          artifact_name: release-10201
+      - name: Check the published page and both signed manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p readback
+          for attempt in {1..35}; do
+            status=$(curl --proto "=https" --silent --show-error --connect-timeout 15 --max-time 240 -H "Accept-Encoding: identity" -H "Cache-Control: no-cache" -o readback/index.html -w "%{http_code}" "https://yyy666nb.github.io/hk-drive-android/?verify=10201-$GITHUB_RUN_ID-$attempt") || status=000
+            if test "$status" = 200 && echo "0a7109f83e4f498a05d2b50b03a8401278b71f9babed5cc2b5dfddfe8ee4aed1  readback/index.html" | sha256sum --check --strict; then break; fi
+            echo "Waiting for index.html, HTTP $status"
+            test "$attempt" != 35 || exit 1
+            sleep 10
+          done
+          for attempt in {1..35}; do
+            status=$(curl --proto "=https" --silent --show-error --connect-timeout 15 --max-time 240 -H "Accept-Encoding: identity" -H "Cache-Control: no-cache" -o readback/latest.json -w "%{http_code}" "https://yyy666nb.github.io/hk-drive-android/latest.json?verify=10201-$GITHUB_RUN_ID-$attempt") || status=000
+            if test "$status" = 200 && echo "23fe8225ba1244b04bf197384d0792d6faa64874c1d86567043aec216852ebba  readback/latest.json" | sha256sum --check --strict; then break; fi
+            echo "Waiting for latest.json, HTTP $status"
+            test "$attempt" != 35 || exit 1
+            sleep 10
+          done
+          for attempt in {1..35}; do
+            status=$(curl --proto "=https" --silent --show-error --connect-timeout 15 --max-time 240 -H "Accept-Encoding: identity" -H "Cache-Control: no-cache" -o readback/windows.json -w "%{http_code}" "https://yyy666nb.github.io/hk-drive-android/windows.json?verify=10201-$GITHUB_RUN_ID-$attempt") || status=000
+            if test "$status" = 200 && echo "10f6b2d6a242ac11a29ec644f1b9ea6304df3b43a9627ea359f3e0b89c8e9585  readback/windows.json" | sha256sum --check --strict; then break; fi
+            echo "Waiting for windows.json, HTTP $status"
+            test "$attempt" != 35 || exit 1
+            sleep 10
+          done
